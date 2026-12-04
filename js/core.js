@@ -6,7 +6,7 @@
 var HOK = (function () {
   'use strict';
 
-  var VERSI = '1.9.1';
+  var VERSI = '1.9.3';
 
   // ------------------------------------------------------------------ skema tabel
   var TABEL = {
@@ -914,7 +914,8 @@ var HOK = (function () {
     if (!fid) return gagal('TIDAK_ADA', 'Poktan ' + p.id + ' tidak ditemukan');
     var meta = req.meta ? JSON.stringify(req.meta).slice(0, 900) : '';
     var f = env.files.save(fid, SUBFOLDER[grup], nama, mime, data, meta, ganti);
-    var list = daftarBerkas(Object.assign({}, p, { folder_id: fid }), env);
+    // req.ringan: halaman cukup menerima berkas yang baru (tanpa membaca ulang seluruh folder Drive yang lambat)
+    var list = req.ringan ? null : daftarBerkas(Object.assign({}, p, { folder_id: fid }), env);
     env.lock(function () {
       var segar = by(env.store.all('POKTAN'), 'id')[p.id];
       if (segar) {
@@ -926,7 +927,8 @@ var HOK = (function () {
       }
       catat(env, user, 'unggah berkas', p.id + ' ' + grup + '/' + nama + ' (' + Math.round(data.length * 0.75 / 1024) + ' KB)');
     });
-    return ok({ berkas: list, id: f.id });
+    if (list) return ok({ berkas: list, id: f.id });
+    return ok({ id: f.id, baru: { id: f.id, nama: nama, grup: grup, ukuran: Math.round(data.length * 0.75), mime: mime === 'application/pdf' ? mime : 'image/jpeg', dibuat: env.now().toISOString(), meta: meta ? parseJSON(meta, null) : null }, ganti: grup === 'ktp' ? ganti : slot });
   }
 
   function poktanDariBerkas(fileId, user, ctx, env) {
@@ -1112,7 +1114,8 @@ var HOK = (function () {
       if (batasMs && env.now().getTime() - mulai > batasMs) break;
       var p = poktan[i], list = env.files.list(p.folder_id);
       var dok = JSON.stringify(ringkasFolder(list));
-      if (dok !== p.dok) { p.dok = dok; env.lock(function () { env.store.upsert('POKTAN', [p]); }); n++; }
+      // tulis hanya kolom dok di atas data terbaru (baca ulang di dalam kunci) agar isian operator yang masuk selama pemindaian tidak tertimpa
+      if (dok !== p.dok) { env.lock(function () { var segar = by(env.store.all('POKTAN'), 'id')[p.id]; if (segar && segar.dok !== dok) { segar.dok = dok; env.store.upsert('POKTAN', [segar]); } }); n++; }
     }
     return n;
   }
