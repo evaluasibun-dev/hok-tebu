@@ -775,7 +775,7 @@
   }
 
   // ------------------------------------------------------------------ dokumen & foto
-  // cair = true: menu Pencairan (bukti mutasi rekening); selain itu menu Dokumen & foto
+  // cair = true: menu Pencairan (foto mutasi setelah dana ditarik); selain itu menu Dokumen & foto
   function tabDokumen(head, cair) {
     var d = S.detail, p = d.poktan, tulis = bolehTulis(p.kab);
     render('poktan', head + '<div id="dok-isi"><div class="memuat">Membaca folder Google Drive…</div></div>', function () {
@@ -801,13 +801,13 @@
       var hitung = function (g, n) { return Math.min(n, slot[g] ? slot[g].filter(function (s) { return cari(g, s[0]); }).length : 0); };
       var fKtpKetua = cari('idn', 'ktp_ketua'), nikKetua = String(p.nik_ketua || '');
       var ktpPekerja = function (w) { return b.filter(function (f) { return f.grup === 'ktp' && f.nama.indexOf(w.nik + '_') === 0; })[0] || (fKtpKetua && w.nik === nikKetua ? fKtpKetua : null); };
-      var nIdn = hitung('idn', 2), nRek = hitung('rek', 3), nGeo = hitung('geo', 6), nTtd = hitung('ttd', 10), nKtp = d.pekerja.filter(function (w) { return !!ktpPekerja(w); }).length;
+      var nIdn = hitung('idn', 2), nRek = hitung('rek', slot.rek.length), nGeo = hitung('geo', 6), nTtd = hitung('ttd', 10), nKtp = d.pekerja.filter(function (w) { return !!ktpPekerja(w); }).length;
       var dokRek = slot.rek.filter(function (s) { return !/^mutasi_/.test(s[0]); }), dokCair = slot.rek.filter(function (s) { return /^mutasi_/.test(s[0]); });
       var nCair = dokCair.filter(function (s) { return cari('rek', s[0]); }).length;
       // form dianggap ada bila tercatat di berkas gabungan atau dulu diunggah satu per satu
       var fGab = cari('ttd', HOK.GABUNGAN), adaForm = function (k) { return !!cari('ttd', k) || (!!fGab && ((d.dok || {}).cek || []).indexOf(k) >= 0); };
       nTtd = slot.ttd.filter(function (s) { return adaForm(s[0]); }).length;
-      var ttdH = HOK.ttdDihitung(p), total = 2 + 3 + 6 + (ttdH ? 10 : 0) + d.pekerja.length, ada = nIdn + nRek + nGeo + (ttdH ? nTtd : 0) + nKtp;
+      var ttdH = HOK.ttdDihitung(p), total = 2 + slot.rek.length + 6 + (ttdH ? 10 : 0) + d.pekerja.length, ada = nIdn + nRek + nGeo + (ttdH ? nTtd : 0) + nKtp;
       var kartu = function (g, s, label) {
         var f = cari(g, s), m = f && f.meta, ket = '', salah = false;
         if (f) {
@@ -825,8 +825,8 @@
       };
       if (cair) {
         $('#dok-isi').innerHTML = '<section class="panel"><div class="panel-h"><h2>Bukti pencairan (foto buku rekening poktan)</h2><span class="pill ' + (nCair === dokCair.length ? 'ok">Lengkap' : 'crit">' + (dokCair.length - nCair) + ' kurang') + '</span></div>' +
-          '<p class="kecil muted" style="margin:0 0 10px">Halaman mutasi buku rekening kelompok sebagai bukti dana diterima dan dana ditarik. Foto halaman depan buku rekening tetap di menu <a href="#/poktan/' + encodeURIComponent(p.id) + '/dokumen">Dokumen & foto</a>.</p>' +
-          '<div class="slot-grid">' + dokCair.map(function (s) { return kartu('rek', s[0], s[1]); }).join('') + '</div></section>';
+          '<p class="kecil muted" style="margin:0 0 10px">Foto halaman mutasi buku rekening kelompok setelah dana HOK ditarik untuk dibagikan kepada anggota kelompok atau pekerja. Foto halaman depan buku rekening tetap di menu <a href="#/poktan/' + encodeURIComponent(p.id) + '/dokumen">Dokumen & foto</a>.</p>' +
+          '<div class="slot-grid">' + dokCair.map(function (s) { return kartu('rek', s[0], s[1]); }).join('') + HOK.REK_LAMA.map(function (s) { var f = cari('rek', s[0]); return !f ? '' : '<div class="slot"><div class="nm">' + e(s[1]) + '</div><div class="ket">Unggahan lama, tidak dihitung</div><div class="act"><button class="btn kecil" data-lihat="' + f.id + '">Lihat</button></div></div>'; }).join('') + '</div></section>';
         pasang(); return;
       }
       $('#dok-isi').innerHTML =
@@ -838,7 +838,7 @@
           kartu('idn', 'ktp_ketua', 'KTP ketua · ' + (p.ketua || 'nama ketua belum diisi')) +
           kartu('idn', 'npwp', 'NPWP atas nama ' + (p.npwp_an || '… (pilih di Data poktan)')) + '</div>' +
           '<p class="kecil muted" style="margin-top:8px">Bila ketua ikut bekerja dan tercatat di daftar hadir, KTP ketua otomatis dipakai juga sebagai KTP pekerja (tidak perlu unggah dua kali). NPWP boleh atas nama kelompok tani, ketua, atau pengurus lain.</p></section>' +
-        '<section class="panel"><div class="panel-h"><h2>Buku rekening poktan</h2><span class="kecil muted">atas nama kelompok · halaman depan dipakai di form F12</span></div><div class="slot-grid">' + dokRek.map(function (s) { return kartu('rek', s[0], s[1]); }).join('') + '</div><p class="kecil muted" style="margin-top:8px">Bukti mutasi (dana diterima dan dana ditarik) diunggah di menu <a href="#/poktan/' + encodeURIComponent(p.id) + '/cair">Pencairan</a>.</p></section>' +
+        '<section class="panel"><div class="panel-h"><h2>Buku rekening poktan</h2><span class="kecil muted">atas nama kelompok · halaman depan dipakai di form F12</span></div><div class="slot-grid">' + dokRek.map(function (s) { return kartu('rek', s[0], s[1]); }).join('') + '</div><p class="kecil muted" style="margin-top:8px">Foto mutasi setelah dana ditarik diunggah di menu <a href="#/poktan/' + encodeURIComponent(p.id) + '/cair">Pencairan</a>.</p></section>' +
         '<section class="panel"><div class="panel-h"><h2>KTP pekerja</h2><span class="kecil muted">dicocokkan dengan NIK di daftar hadir</span></div>' +
         (d.pekerja.length ? '<div class="slot-grid">' + d.pekerja.map(function (w) {
           var f = b.filter(function (x) { return x.grup === 'ktp' && x.nama.indexOf(w.nik + '_') === 0; })[0], pakaiKetua = !f && fKtpKetua && w.nik === nikKetua;

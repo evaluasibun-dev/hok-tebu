@@ -6,7 +6,7 @@
 var HOK = (function () {
   'use strict';
 
-  var VERSI = '1.10.0';
+  var VERSI = '1.10.1';
 
   // ------------------------------------------------------------------ skema tabel
   var TABEL = {
@@ -64,7 +64,7 @@ var HOK = (function () {
 
   var SLOT = {
     idn: [['ktp_ketua', 'KTP ketua kelompok tani'], ['npwp', 'NPWP kelompok tani / ketua']],
-    rek: [['depan', 'Halaman depan'], ['mutasi_sebelum', 'Mutasi sebelum dana masuk'], ['mutasi_sesudah', 'Mutasi setelah ditarik']],
+    rek: [['depan', 'Halaman depan'], ['mutasi_sesudah', 'Mutasi setelah ditarik']],
     geo: [['0persen_1', '0% · foto 1'], ['0persen_2', '0% · foto 2'], ['50persen_1', '50% · foto 1'], ['50persen_2', '50% · foto 2'],
       ['100persen_1', '100% · foto 1'], ['100persen_2', '100% · foto 2']],
     ttd: [['F01_SPK', 'F01 SPK'], ['F02_SPTJM', 'F02 SPTJM'], ['F03_RUKK', 'F03 RUKK'], ['F05_Daftar_Hadir', 'F05 Daftar hadir'],
@@ -281,11 +281,11 @@ var HOK = (function () {
     var idnAda = d.idn || [], ktpKetua = idnAda.indexOf('ktp_ketua') >= 0;
     // ketua yang ikut bekerja boleh memakai KTP ketua sebagai KTP pekerja
     var ktpCocok = (niks || []).filter(function (n) { return ktpNik.indexOf(n) >= 0 || (ktpKetua && n && n === s(p.nik_ketua)); }).length;
-    var rek = Math.min((d.rek || []).length, 3), geo = Math.min((d.geo || []).length, 6), ttd = Math.min((d.ttd || []).length, 10);
+    var rek = SLOT.rek.filter(function (x) { return (d.rek || []).indexOf(x[0]) >= 0; }).length, geo = Math.min((d.geo || []).length, 6), ttd = Math.min((d.ttd || []).length, 10);
     // dokumen bertanda tangan baru dihitung setelah berkas HOK diserahkan ke dinas untuk ditandatangani
     var ttdHitung = ttdDihitung(p), nTtd = ttdHitung ? 10 : 0;
     var idn = SLOT.idn.filter(function (x) { return idnAda.indexOf(x[0]) >= 0; }).length;
-    var butuh = 2 + 3 + 6 + nPek + nTtd, ada = idn + rek + geo + ktpCocok + (ttdHitung ? ttd : 0);
+    var butuh = 2 + SLOT.rek.length + 6 + nPek + nTtd, ada = idn + rek + geo + ktpCocok + (ttdHitung ? ttd : 0);
     return { idn: idn, ktpKetua: ktpKetua, npwp: idnAda.indexOf('npwp') >= 0, rek: rek, geo: geo, ktp: ktpCocok, ktpFile: (d.ktp || []).length, ttd: ttd, ttdHitung: ttdHitung, nPek: nPek,
       persen: butuh ? Math.round(ada / butuh * 100) : 0, ada: ada, butuh: butuh, lengkap: ada === butuh && nPek > 0 };
   }
@@ -334,6 +334,10 @@ var HOK = (function () {
     var n = k.length + belum.length;
     return { kode: k, kKtp: belum.length, ktpBelum: belum.slice(0, 40), n: n, butuh: butuh, persen: Math.max(0, Math.round((butuh - n) / butuh * 100)), lengkap: n === 0, ttdHitung: ttdDihitung(p) };
   }
+  // foto yang tidak dipakai lagi: berkas lama tetap bisa dilihat di menu Pencairan, tetapi tidak dihitung
+  var REK_LAMA = [['mutasi_sebelum', 'Mutasi sebelum dana masuk']];
+  // buku rekening lengkap bila semua foto di SLOT.rek ada
+  function rekLengkap(d) { var a = (d && d.rek) || []; return SLOT.rek.every(function (x) { return a.indexOf(x[0]) >= 0; }); }
   // bukti mutasi rekening tetap disimpan di folder buku rekening, tetapi ditampilkan di menu Pencairan
   function kategoriKurang(kode) { return /^rek:mutasi_/.test(kode) ? 'cair' : kode.split(':')[0]; }
 
@@ -1312,7 +1316,7 @@ var HOK = (function () {
     cekNik: cekNik, isISO: isISO, awalHadir: awalHadir, hari: hari, dariHari: dariHari, num: num, r3: r3, hokW: hokW, parseHadir: parseHadir, parseNilai: parseNilai, teksHadir: teksHadir, nilaiSah: nilaiSah, JENIS_KEL: JENIS_KEL, DAFTAR_JENIS_KEL: DAFTAR_JENIS_KEL, jenisKel: jenisKel, npwpAn: npwpAn, tarif: tarif, kodeKeg: kodeKeg, idLokal: idLokal,
     namaFolder: namaFolder, validasiPoktan: validasiPoktan, validasiPekerja: validasiPekerja, sha256: sha256, hashKode: hashKode,
     settingObj: settingObj, by: by, tglPendek: tglPendek, rp: rp,
-    PENGINGAT: PENGINGAT, KAT_KURANG: KAT_KURANG, GABUNGAN: GABUNGAN, labelKurang: labelKurang, kategoriKurang: kategoriKurang, ttdDihitung: ttdDihitung, tahapSK: tahapSK, TAHAP_SK: TAHAP_SK
+    PENGINGAT: PENGINGAT, KAT_KURANG: KAT_KURANG, GABUNGAN: GABUNGAN, REK_LAMA: REK_LAMA, rekLengkap: rekLengkap, labelKurang: labelKurang, kategoriKurang: kategoriKurang, ttdDihitung: ttdDihitung, tahapSK: tahapSK, TAHAP_SK: TAHAP_SK
   };
 })();
 
