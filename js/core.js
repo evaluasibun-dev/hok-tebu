@@ -6,7 +6,7 @@
 var HOK = (function () {
   'use strict';
 
-  var VERSI = '1.10.1';
+  var VERSI = '1.10.2';
 
   // ------------------------------------------------------------------ skema tabel
   var TABEL = {
