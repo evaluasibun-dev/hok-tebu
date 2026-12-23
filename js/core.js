@@ -6,7 +6,7 @@
 var HOK = (function () {
   'use strict';
 
-  var VERSI = '1.9.3';
+  var VERSI = '1.10.0';
 
   // ------------------------------------------------------------------ skema tabel
   var TABEL = {
@@ -71,6 +71,20 @@ var HOK = (function () {
       ['F06_Laporan', 'F06 Laporan pelaksanaan'], ['F07_BAP', 'F07 BA Pemeriksaan'], ['F08_BAST', 'F08 BAST'],
       ['F09_Tanda_Terima', 'F09 Tanda terima pekerja'], ['F10_Dokumentasi', 'F10 Dokumentasi'], ['F11_Kwitansi', 'F11 Kwitansi']]
   };
+  // Pindaian semua form bertanda tangan digabung dalam satu berkas (folder 4_Dokumen_TTD). Form apa saja yang ada di dalamnya
+  // dicatat di kolom dok: gab = berkas gabungan ada, cek = form di dalam berkas gabungan (hasil OCR yang sudah diperiksa operator),
+  // sat = form yang dulu diunggah satu per satu, ttd = gabungan sat dan cek (dipakai semua hitungan).
+  var GABUNGAN = 'Dokumen_TTD_Gabungan';
+  function saringForm(a) { var ada = Array.isArray(a) ? a.map(s) : []; return SLOT.ttd.map(function (x) { return x[0]; }).filter(function (k) { return ada.indexOf(k) >= 0; }); }
+  function susunTtd(d, satuan, adaGabungan, cek) {
+    var sat = (satuan || []).filter(function (x) { return x !== GABUNGAN; }), c = saringForm(cek);
+    ['gab', 'cek', 'sat'].forEach(function (k) { delete d[k]; });
+    if (adaGabungan) d.gab = [GABUNGAN];
+    if (c.length) d.cek = c;
+    if (c.length || adaGabungan) d.sat = sat;
+    d.ttd = adaGabungan ? sat.concat(c.filter(function (k) { return sat.indexOf(k) < 0; })) : sat;
+    return d;
+  }
   var MIME_OK = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' };
   var MAX_BASE64 = 14 * 1024 * 1024; // ±10 MB per berkas
 
@@ -280,7 +294,7 @@ var HOK = (function () {
   // Tanggal pengingat: target semua kelompok lengkap dan batas akhir input (input tidak dikunci setelahnya)
   var PENGINGAT = { mulai: '2026-11-01', pengingat: '2026-11-15', target: '2026-11-30', akhir: '2026-12-08' };
   var KAT_KURANG = [['data', 'Data poktan & rekening', 'data'], ['spk', 'SPK & tanggal', 'data'], ['hok', 'Kehadiran (HOK)', 'hadir'],
-    ['idn', 'KTP ketua & NPWP', 'dokumen'], ['rek', 'Buku rekening', 'dokumen'], ['geo', 'Foto geotag', 'dokumen'], ['ktp', 'KTP pekerja', 'dokumen'],
+    ['idn', 'KTP ketua & NPWP', 'dokumen'], ['rek', 'Buku rekening', 'dokumen'], ['cair', 'Pencairan', 'cair'], ['geo', 'Foto geotag', 'dokumen'], ['ktp', 'KTP pekerja', 'dokumen'],
     ['ttd', 'Dokumen bertanda tangan', 'dokumen'], ['akhir', 'BAP, BAST, kwitansi', 'data']];
   var F_KURANG_DATA = ['poktan', 'ketua', 'nik_ketua', 'desa', 'kec', 'bank', 'norek', 'namarek', 'luas', 'no_cpcl', 'tgl_cpcl'];
   var F_KURANG_SPK = ['no_spk', 'tgl_spk', 'mulai', 'selesai', 'mulai_olah'];
@@ -295,7 +309,7 @@ var HOK = (function () {
     if (g === 'hok') return k === 'pekerja' ? 'Belum ada pekerja / kehadiran' : k === 'olah' ? 'HOK pengolahan tanah belum mencapai target' : k === 'tanam' ? 'HOK penanaman belum mencapai target' : 'HOK belum mencapai target';
     if (g === 'akhir') return k === 'bap' ? 'Tanggal BA Pemeriksaan' : k === 'bast' ? 'Tanggal BAST' : 'Kwitansi (nomor/tanggal)';
     var x = (SLOT[g] || []).filter(function (y) { return y[0] === k; })[0];
-    return (g === 'rek' ? 'Buku rekening · ' : g === 'geo' ? 'Geotag ' : '') + (x ? x[1] : k);
+    return (g === 'rek' ? (kategoriKurang(kode) === 'cair' ? 'Pencairan · ' : 'Buku rekening · ') : g === 'geo' ? 'Geotag ' : '') + (x ? x[1] : k);
   }
   // daftar kekurangan satu poktan; KTP pekerja dihitung per NIK (ketua yang ikut bekerja boleh memakai KTP ketua)
   function kekurangan(p, h, pek) {
@@ -320,7 +334,8 @@ var HOK = (function () {
     var n = k.length + belum.length;
     return { kode: k, kKtp: belum.length, ktpBelum: belum.slice(0, 40), n: n, butuh: butuh, persen: Math.max(0, Math.round((butuh - n) / butuh * 100)), lengkap: n === 0, ttdHitung: ttdDihitung(p) };
   }
-  function kategoriKurang(kode) { return kode.split(':')[0]; }
+  // bukti mutasi rekening tetap disimpan di folder buku rekening, tetapi ditampilkan di menu Pencairan
+  function kategoriKurang(kode) { return /^rek:mutasi_/.test(kode) ? 'cair' : kode.split(':')[0]; }
 
   // ------------------------------------------------------------------ validasi poktan
   function validasiPoktan(p, ctx, opsi) {
@@ -713,7 +728,7 @@ var HOK = (function () {
     var ctx = konteks(env), hit = hitungSemua(ctx), kabs = cakupanKab(user, ctx), inK = {};
     kabs.forEach(function (k) { inK[k] = 1; });
     return ok({
-      versi: VERSI, user: publikUser(user), setting: publikSetting(ctx.setting), kegiatan: KEG, slot: SLOT,
+      versi: VERSI, user: publikUser(user), setting: publikSetting(ctx.setting), kegiatan: KEG, slot: SLOT, gabungan: GABUNGAN,
       provinsi: ctx.prov,
       kabupaten: ctx.kab.filter(function (k) { return inK[k.kab]; }),
       poktan: ctx.poktan.filter(function (p) { return inK[p.kab]; }).map(function (p) { return poktanKeluar(p, hit.per[p.id]); }),
@@ -861,11 +876,12 @@ var HOK = (function () {
     return id;
   }
 
-  function ringkasFolder(list) {
+  // lama: isi kolom dok sebelumnya; daftar form di berkas gabungan tidak bisa dibaca dari nama berkas sehingga harus dibawa
+  function ringkasFolder(list, lama) {
     var d = { rek: [], geo: [], ktp: [], ttd: [], idn: [] }, inv = {};
     Object.keys(SUBFOLDER).forEach(function (k) { inv[SUBFOLDER[k]] = k; });
     list.forEach(function (f) { var g = inv[f.sub]; if (g) d[g].push(f.name.replace(/\.[a-z]+$/i, '')); });
-    return d;
+    return susunTtd(d, d.ttd, d.ttd.indexOf(GABUNGAN) >= 0, (parseJSON(lama, null) || {}).cek);
   }
 
   function daftarBerkas(p, env) {
@@ -901,7 +917,7 @@ var HOK = (function () {
       nama = slot + '_' + bersih(w.nama).slice(0, 40);
       ganti = slot + '_';
     } else {
-      var sah = SLOT[grup].map(function (x) { return x[0]; });
+      var sah = SLOT[grup].map(function (x) { return x[0]; }).concat(grup === 'ttd' ? [GABUNGAN] : []);
       if (sah.indexOf(slot) < 0) return gagal('VALIDASI', 'Slot berkas tidak dikenal');
       nama = slot;
       ganti = slot + '.';
@@ -916,19 +932,26 @@ var HOK = (function () {
     var f = env.files.save(fid, SUBFOLDER[grup], nama, mime, data, meta, ganti);
     // req.ringan: halaman cukup menerima berkas yang baru (tanpa membaca ulang seluruh folder Drive yang lambat)
     var list = req.ringan ? null : daftarBerkas(Object.assign({}, p, { folder_id: fid }), env);
+    var dokBaru = null;
     env.lock(function () {
       var segar = by(env.store.all('POKTAN'), 'id')[p.id];
       if (segar) {
         var d = parseJSON(segar.dok, null) || {}, inti = nama.replace(/\.[a-z]+$/i, ''), awal = grup === 'ktp' ? ganti : slot;
         ['rek', 'geo', 'ktp', 'ttd', 'idn'].forEach(function (g) { d[g] = d[g] || []; });
         d[grup] = d[grup].filter(function (x) { return grup === 'ktp' ? x.indexOf(awal) !== 0 : x !== awal; }).concat([inti]);
+        if (grup === 'ttd') {
+          var satuan = d.sat || d.ttd.filter(function (x) { return x !== inti; });
+          if (slot === GABUNGAN) susunTtd(d, satuan, true, req.form);
+          else susunTtd(d, satuan.filter(function (x) { return x !== slot; }).concat([slot]), !!d.gab, d.cek);
+        }
+        dokBaru = d;
         segar.dok = JSON.stringify(d);
         env.store.upsert('POKTAN', [segar]);
       }
       catat(env, user, 'unggah berkas', p.id + ' ' + grup + '/' + nama + ' (' + Math.round(data.length * 0.75 / 1024) + ' KB)');
     });
-    if (list) return ok({ berkas: list, id: f.id });
-    return ok({ id: f.id, baru: { id: f.id, nama: nama, grup: grup, ukuran: Math.round(data.length * 0.75), mime: mime === 'application/pdf' ? mime : 'image/jpeg', dibuat: env.now().toISOString(), meta: meta ? parseJSON(meta, null) : null }, ganti: grup === 'ktp' ? ganti : slot });
+    if (list) return ok({ berkas: list, id: f.id, dok: dokBaru });
+    return ok({ id: f.id, dok: dokBaru, baru: { id: f.id, nama: nama, grup: grup, ukuran: Math.round(data.length * 0.75), mime: mime === 'application/pdf' ? mime : 'image/jpeg', dibuat: env.now().toISOString(), meta: meta ? parseJSON(meta, null) : null }, ganti: grup === 'ktp' ? ganti : slot });
   }
 
   function poktanDariBerkas(fileId, user, ctx, env) {
@@ -952,15 +975,33 @@ var HOK = (function () {
     if (!bolehTulisKab(user, c.p.kab)) return gagal('AKSES', 'Tidak berhak menghapus berkas');
     env.files.trash(s(req.fileId));
     var list = daftarBerkas(c.p, env);
+    var dokBaru = null;
     env.lock(function () {
       var segar = by(env.store.all('POKTAN'), 'id')[c.p.id];
       if (segar) {
-        segar.dok = JSON.stringify(ringkasFolder(list.map(function (x) { return { name: x.nama, sub: SUBFOLDER[x.grup] || '' }; })));
+        segar.dok = JSON.stringify(ringkasFolder(list.map(function (x) { return { name: x.nama, sub: SUBFOLDER[x.grup] || '' }; }), segar.dok));
+        dokBaru = parseJSON(segar.dok, null);
         env.store.upsert('POKTAN', [segar]);
       }
       catat(env, user, 'hapus berkas', c.p.id + ' ' + req.fileId);
     });
-    return ok({ berkas: list });
+    return ok({ berkas: list, dok: dokBaru });
+  }
+
+  // catat form apa saja yang ada di dalam berkas gabungan (hasil OCR yang diperiksa / dibetulkan operator)
+  function aksiBerkasPeriksa(req, user, env) {
+    return env.lock(function () {
+      var ctx = konteks(env), c = cariPoktan(req.id_poktan, user, ctx);
+      if (c.err) return c.err;
+      if (!bolehTulisKab(user, c.p.kab)) return gagal('AKSES', 'Tidak berhak mengubah kelengkapan dokumen');
+      var segar = by(env.store.all('POKTAN'), 'id')[c.p.id], d = parseJSON(segar && segar.dok, null) || {};
+      if (!segar || !d.gab) return gagal('TIDAK_ADA', 'Berkas gabungan belum diunggah');
+      susunTtd(d, d.sat || d.ttd, true, req.form);
+      segar.dok = JSON.stringify(d);
+      env.store.upsert('POKTAN', [segar]);
+      catat(env, user, 'periksa dokumen gabungan', c.p.id + ': ' + d.ttd.length + '/' + SLOT.ttd.length + ' form');
+      return ok({ dok: d });
+    });
   }
 
   // ------------------------------------------------------------------ ukur kecepatan (dijalankan dari editor, hanya membaca)
@@ -1113,9 +1154,10 @@ var HOK = (function () {
     for (var i = 0; i < poktan.length; i++) {
       if (batasMs && env.now().getTime() - mulai > batasMs) break;
       var p = poktan[i], list = env.files.list(p.folder_id);
-      var dok = JSON.stringify(ringkasFolder(list));
+      var dok = JSON.stringify(ringkasFolder(list, p.dok));
+      // baris yang dok-nya berubah selama pemindaian dilewati (dirapikan malam berikutnya)
       // tulis hanya kolom dok di atas data terbaru (baca ulang di dalam kunci) agar isian operator yang masuk selama pemindaian tidak tertimpa
-      if (dok !== p.dok) { env.lock(function () { var segar = by(env.store.all('POKTAN'), 'id')[p.id]; if (segar && segar.dok !== dok) { segar.dok = dok; env.store.upsert('POKTAN', [segar]); } }); n++; }
+      if (dok !== p.dok) { env.lock(function () { var segar = by(env.store.all('POKTAN'), 'id')[p.id]; if (segar && segar.dok === p.dok) { segar.dok = dok; env.store.upsert('POKTAN', [segar]); } }); n++; }
     }
     return n;
   }
@@ -1245,6 +1287,7 @@ var HOK = (function () {
         case 'berkas.daftar': return aksiBerkasDaftar(req, user, env);
         case 'berkas.unggah': return aksiBerkasUnggah(req, user, env);
         case 'berkas.lihat': return aksiBerkasLihat(req, user, env);
+        case 'berkas.periksa': return aksiBerkasPeriksa(req, user, env);
         case 'berkas.hapus': return aksiBerkasHapus(req, user, env);
         case 'kab.simpan': return aksiKabSimpan(req, user, env);
         case 'kab.hapus': return aksiKabHapus(req, user, env);
@@ -1269,7 +1312,7 @@ var HOK = (function () {
     cekNik: cekNik, isISO: isISO, awalHadir: awalHadir, hari: hari, dariHari: dariHari, num: num, r3: r3, hokW: hokW, parseHadir: parseHadir, parseNilai: parseNilai, teksHadir: teksHadir, nilaiSah: nilaiSah, JENIS_KEL: JENIS_KEL, DAFTAR_JENIS_KEL: DAFTAR_JENIS_KEL, jenisKel: jenisKel, npwpAn: npwpAn, tarif: tarif, kodeKeg: kodeKeg, idLokal: idLokal,
     namaFolder: namaFolder, validasiPoktan: validasiPoktan, validasiPekerja: validasiPekerja, sha256: sha256, hashKode: hashKode,
     settingObj: settingObj, by: by, tglPendek: tglPendek, rp: rp,
-    PENGINGAT: PENGINGAT, KAT_KURANG: KAT_KURANG, labelKurang: labelKurang, kategoriKurang: kategoriKurang, ttdDihitung: ttdDihitung, tahapSK: tahapSK, TAHAP_SK: TAHAP_SK
+    PENGINGAT: PENGINGAT, KAT_KURANG: KAT_KURANG, GABUNGAN: GABUNGAN, labelKurang: labelKurang, kategoriKurang: kategoriKurang, ttdDihitung: ttdDihitung, tahapSK: tahapSK, TAHAP_SK: TAHAP_SK
   };
 })();
 
